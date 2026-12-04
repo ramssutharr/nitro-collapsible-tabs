@@ -1,0 +1,10 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["collapsibletabs"],
+  "apple": { "moduleName": "RSCollapsibleTabs" },
+  "android": {
+    "namespace": ["collapsibletabs"],
+    "cxxLibName": "RSCollapsibleTabs"
+  }
+}

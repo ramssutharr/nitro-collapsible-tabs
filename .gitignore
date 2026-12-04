@@ -1,0 +1,8 @@
+/nitrogen/generated/
+/.build/
+/.swiftpm/
+
+node_modules/
+.DS_Store
+*.tgz
+*.xcresult
