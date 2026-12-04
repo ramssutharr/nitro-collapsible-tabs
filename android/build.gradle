@@ -1,0 +1,4 @@
+// Applied by nitro-ui-runtime's Android build, which compiles this module's sources.
+dependencies {
+  implementation "androidx.viewpager2:viewpager2:1.1.0"
+}

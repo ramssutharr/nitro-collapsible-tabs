@@ -1,2 +1,11 @@
 export { CollapsibleTabView } from './CollapsibleTabView';
-export type { CollapsibleTabViewProps, Route, TabBarRenderProps } from './CollapsibleTabView';
+export type { CollapsibleTabViewProps, TabBarRenderProps } from './CollapsibleTabView';
+export { CollapsibleTabsShell } from './CollapsibleTabsShell';
+export type { CollapsibleTabsShellProps, CollapsibleTabsRef } from './CollapsibleTabsShell';
+export { createTabList, TabList, TabScrollView } from './createTabList';
+export type { TabScrollViewProps } from './createTabList';
+export { TabBar } from './TabBar';
+export type { TabBarLabelStyle, TabBarProps } from './TabBar';
+export { CollapsibleTabsContext, useCollapsibleTabs } from './context';
+export type { CollapsibleTabsContextValue, PagePosition } from './context';
+export type { HeaderOffsetHandler, PageScrollHandler, Route, ScrollOffsetHandler } from './types';

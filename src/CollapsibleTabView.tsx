@@ -1,165 +1,171 @@
-import {
-  useInsertionEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
-import { ScrollView, ScrollViewContent, TapGestureRecognizer, Text, View, type StyleProps, type ViewDefinitionMap } from 'nitro-ui-renderer';
+import { forwardRef, useMemo, type ReactElement, type ReactNode, type Ref } from 'react';
+import type { ColorValue, SharedViewProps } from 'nitro-ui-renderer';
 
-import { CollapsibleTabsController } from './CollapsibleTabsController.nitro';
-
-export type Route = { key: string; title: string };
+import { CollapsibleTabsShell, type CollapsibleTabsRef } from './CollapsibleTabsShell';
+import { useCollapsibleTabs, type PagePosition } from './context';
+import { TabBar, type TabBarProps } from './TabBar';
+import type { HeaderOffsetHandler, PageScrollHandler, Route, ScrollOffsetHandler } from './types';
 
 export type TabBarRenderProps<T extends Route = Route> = {
-  routes: readonly T[];
+  routes: T[];
   index: number;
   onIndexChange: (index: number) => void;
+  /** The pager's live position, for a custom indicator that tracks the finger. */
+  position: PagePosition;
 };
 
 export type CollapsibleTabViewProps<T extends Route = Route> = {
-  navigationState: { index: number; routes: readonly T[] };
-  onIndexChange: (index: number) => void;
-  renderHeader: () => ReactNode;
-  /** Height of the scroll-away header in points. */
-  headerHeight: number;
+  navigationState: { index: number; routes: T[] };
   renderScene: (props: { route: T }) => ReactNode;
+  onIndexChange: (index: number) => void;
+  /** The collapsing header above the tabs. */
+  renderHeader?: () => ReactNode;
+  /** The pinned tab strip. Defaults to this package's `TabBar`. */
   renderTabBar?: (props: TabBarRenderProps<T>) => ReactNode;
-  tabBarHeight?: number;
-  tabBarBackground?: StyleProps['background'];
+  /** Styling for the default `TabBar` (ignored when `renderTabBar` is set). */
+  tabBarProps?: Omit<TabBarProps<T>, 'routes' | 'index' | 'onIndexChange' | 'position'>;
+  /** Container-level pull-to-refresh: called on pull; keep `refreshing` true until done. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** Pull distance (points) that triggers a refresh on release. Default 70. */
+  refreshThreshold?: number;
+  /** How far below the top (points) the spinner rests while refreshing. Default 60. */
+  refreshIndicatorOffset?: number;
+  /** Spinner colour. */
+  refreshTintColor?: ColorValue;
+  /** Colour of the disc behind the spinner (Android's native look, drawn on iOS too). */
+  refreshBackgroundColor?: ColorValue;
+  /** Spinner size. Default `'default'`. */
+  refreshIndicatorSize?: 'default' | 'large';
+  /**
+   * Hide the native spinner and draw your own: `onHeaderOffsetChange`
+   * reports `pull` (iOS), and the header band itself translates by the pull,
+   * so anything you position above the header's top edge rides into view as
+   * the user pulls. The gesture and `onRefresh` still fire.
+   */
+  refreshIndicatorHidden?: boolean;
+  swipeEnabled?: boolean;
+  /** Mount tab content on first visit, or when it first peeks into view (default true). */
+  lazy?: boolean;
+  /**
+   * Header scroll distance past which `onCollapsedChange(true)` fires, for
+   * screens that swap chrome (a title in a sticky bar) once the header is gone.
+   */
+  collapseThreshold?: number;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  /**
+   * `'classic'` (default): the header offset mirrors the active list's scroll
+   * position, so it comes back as the content nears the top.
+   * `'direction'`: the offset follows the scroll delta. Any upward scroll
+   * reveals the header and any downward scroll hides it (home-feed feel).
+   */
+  collapseMode?: 'classic' | 'direction';
+  /**
+   * Whether the tab strip stays pinned at the top once the header is gone
+   * (default true). Pass `false` and the whole band, tabs included, scrolls
+   * away together.
+   */
+  pinTabBar?: boolean;
+  /**
+   * Let tabs whose content is too short scroll the header away anyway
+   * (default true). Native hands such a page exactly the scroll range it
+   * lacks, so the header collapses on every tab alike. Tabs with enough
+   * content are untouched.
+   */
+  allowFullCollapse?: boolean;
+  /**
+   * The pager's live swipe position, per frame. Runs synchronously on the UI
+   * thread in the same frame the pager moves.
+   */
+  onPageScroll?: PageScrollHandler;
+  /**
+   * Bottom strip of the header (points) that stays on screen above the tab
+   * bar instead of scrolling away, such as a search bar or a filter row.
+   * The tab bar then stays visible too, so `pinTabBar={false}` is ignored
+   * while this is > 0. Default 0.
+   */
+  headerMinHeight?: number;
+  /**
+   * The bands' live offset, per frame while they move, for a header that
+   * reacts to its own collapse (avatar shrink, title fade, cover parallax).
+   * `offset / collapsibleHeight` is the 0–1 progress; `pull` is the
+   * over-drag past the top (iOS). Emitted only while a handler is set.
+   */
+  onHeaderOffsetChange?: HeaderOffsetHandler;
+  /**
+   * The active list's live scroll offset (points from its content top: 0 =
+   * header open, `collapsibleHeight` = collapsed, negative on an over-drag),
+   * per frame while it moves, plus once whenever the active page changes.
+   * Emitted only while a handler is set.
+   */
+  onScrollOffsetChange?: ScrollOffsetHandler;
+  /** Layout for the root. It fills its parent by default. */
+  layout?: SharedViewProps['layout'];
+  style?: SharedViewProps['style'];
 };
 
-const DEFAULT_TAB_BAR_HEIGHT = 48;
-const WHITE = 0xffffffff;
+function CollapsibleTabViewInner<T extends Route>(
+  {
+    navigationState,
+    renderScene,
+    onIndexChange,
+    renderHeader,
+    renderTabBar,
+    tabBarProps,
+    ...shellProps
+  }: CollapsibleTabViewProps<T>,
+  ref: Ref<CollapsibleTabsRef>,
+) {
+  const { index, routes } = navigationState;
 
-export function CollapsibleTabView<T extends Route>(props: CollapsibleTabViewProps<T>) {
-  const { routes, index } = props.navigationState;
-  const activeRoute = routes[index] ?? routes[0];
-  if (!activeRoute) return null;
+  const pages = useMemo(() => routes.map((route) => renderScene({ route })), [renderScene, routes]);
+  const pageKeys = useMemo(() => routes.map((route) => route.key), [routes]);
 
-  return <ProfileTabs {...props} activeRoute={activeRoute} index={routes[index] ? index : 0} />;
+  const tabBar = renderTabBar ? (
+    <TabBarSlot render={renderTabBar} routes={routes} index={index} onIndexChange={onIndexChange} />
+  ) : (
+    <TabBar<T> {...tabBarProps} routes={routes} index={index} onIndexChange={onIndexChange} />
+  );
+
+  return (
+    <CollapsibleTabsShell
+      ref={ref}
+      {...shellProps}
+      header={renderHeader?.() ?? null}
+      tabBar={tabBar}
+      pages={pages}
+      pageKeys={pageKeys}
+      index={index}
+      onIndexChange={onIndexChange}
+    />
+  );
 }
 
-function ProfileTabs<T extends Route>({
-  navigationState: { routes },
-  activeRoute,
+/** Renders a custom tab bar inside the shell, where the live position is in context. */
+function TabBarSlot<T extends Route>({
+  render,
+  routes,
   index,
   onIndexChange,
-  renderHeader,
-  headerHeight: specifiedHeaderHeight,
-  renderScene,
-  renderTabBar,
-  tabBarHeight: specifiedTabBarHeight = DEFAULT_TAB_BAR_HEIGHT,
-  tabBarBackground = WHITE,
-}: CollapsibleTabViewProps<T> & { activeRoute: T; index: number }) {
-  const headerHeight = Number.isFinite(specifiedHeaderHeight) ? Math.max(0, specifiedHeaderHeight) : 0;
-  const tabBarHeight = Number.isFinite(specifiedTabBarHeight)
-    ? Math.max(0, specifiedTabBarHeight)
-    : DEFAULT_TAB_BAR_HEIGHT;
-  const [controller] = useState(() => new CollapsibleTabsController());
-  const [viewportHeight, setViewportHeight] = useState(0);
-  const contentRef = useRef<ViewDefinitionMap['ScrollViewContent']['view']>(null);
-  const tabBarRef = useRef<ViewDefinitionMap['View']['view']>(null);
-  const positions = useRef(new Map<string, number>());
-  const previousPosition = useRef<number | null>(null);
-  const routeKey = activeRoute.key;
-
-  useLayoutEffect(() => {
-    const content = contentRef.current;
-    const tabBar = tabBarRef.current;
-    if (!content || !tabBar) return;
-
-    controller.attach(content, tabBar, setViewportHeight);
-    setViewportHeight(controller.getViewportHeight());
-    return () => controller.detach();
-  }, [controller]);
-
-  useInsertionEffect(() => () => {
-    // Capture the old offset before NitroUI lays out the next scene and clamps it.
-    const offset = Math.max(0, controller.getScrollOffset());
-    positions.current.set(routeKey, offset);
-    previousPosition.current = offset;
-  }, [controller, routeKey]);
-
-  useLayoutEffect(() => {
-    controller.setHeaderHeight(headerHeight);
-    const offset = previousPosition.current;
-    if (offset === null) return;
-
-    previousPosition.current = null;
-    const restored = positions.current.get(routeKey) ?? headerHeight;
-    controller.scrollTo(offset < headerHeight ? offset : Math.max(headerHeight, restored));
-  }, [controller, headerHeight, routeKey]);
-
-  useLayoutEffect(() => {
-    // A removed route can later be reinserted with a fresh scene.
-    if (positions.current.size === 0) return;
-    const routeKeys = new Set(routes.map(route => route.key));
-    for (const key of positions.current.keys()) {
-      if (!routeKeys.has(key)) positions.current.delete(key);
-    }
-  }, [routes]);
-
-  const tabBarProps = { routes, index, onIndexChange };
-  return (
-    <ScrollView contentInsetAdjustmentBehavior="never" showsHorizontalScrollIndicator={false}>
-      <ScrollViewContent ref={contentRef} layout={{ minHeight: viewportHeight + headerHeight }}>
-        <View layout={{ height: headerHeight, flexShrink: 0, overflow: 'hidden' }}>
-          {renderHeader()}
-        </View>
-        <View
-          ref={tabBarRef}
-          layout={{ height: tabBarHeight, flexShrink: 0 }}
-          style={{ background: tabBarBackground }}
-        >
-          {renderTabBar ? renderTabBar(tabBarProps) : <TabBar {...tabBarProps} />}
-        </View>
-        <View><View key={routeKey}>{renderScene({ route: activeRoute })}</View></View>
-      </ScrollViewContent>
-    </ScrollView>
-  );
-}
-
-function TabBar<T extends Route>({ routes, index, onIndexChange }: TabBarRenderProps<T>) {
-  return (
-    <View layout={{ flex: 1, flexDirection: 'row' }}>
-      {routes.map((route, routeIndex) => (
-        <TabButton
-          key={route.key}
-          index={routeIndex}
-          title={route.title}
-          selected={index === routeIndex}
-          onIndexChange={onIndexChange}
-        />
-      ))}
-    </View>
-  );
-}
-
-function TabButton({ index, title, selected, onIndexChange }: {
+}: {
+  render: (props: TabBarRenderProps<T>) => ReactNode;
+  routes: T[];
   index: number;
-  title: string;
-  selected: boolean;
   onIndexChange: (index: number) => void;
 }) {
-  const tap = useMemo(() => new TapGestureRecognizer(), []);
-  useLayoutEffect(() => {
-    tap.onTap = () => {
-      if (!selected) onIndexChange(index);
-    };
-    return () => { tap.onTap = undefined; };
-  }, [tap, index, onIndexChange, selected]);
-
-  return (
-    <View
-      layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: selected ? 1 : 0 }}
-      style={{ borderColor: 0x365bccff }}
-      gestureRecognizers={[tap]}
-    >
-      <Text color={selected ? 0x2548b8ff : 0x454955ff} fontWeight={selected ? 'semibold' : 'regular'}>
-        {title}
-      </Text>
-    </View>
-  );
+  const { position } = useCollapsibleTabs();
+  return <>{render({ routes, index, onIndexChange, position })}</>;
 }
+
+/**
+ * Collapsible tabs on the native shell, with a `react-native-tab-view`-like
+ * API (`navigationState` / `renderScene` / `onIndexChange`). Accepts a `ref`
+ * of type `CollapsibleTabsRef` for `scrollToTop`, `setIndex`, `collapse` and
+ * `expand`.
+ *
+ * Tab bodies must use `TabList`, `TabScrollView` or a list wrapped with
+ * `createTabList`, so their content is padded under the header and tab bar.
+ */
+export const CollapsibleTabView = forwardRef(CollapsibleTabViewInner) as <T extends Route = Route>(
+  props: CollapsibleTabViewProps<T> & { ref?: Ref<CollapsibleTabsRef> },
+) => ReactElement;

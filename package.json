@@ -1,6 +1,6 @@
 {
   "name": "nitro-collapsible-tabs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Native scrolling, a collapsible profile header, and pinned tabs for Margelo NitroUI.",
   "type": "module",
   "main": "./src/index.ts",

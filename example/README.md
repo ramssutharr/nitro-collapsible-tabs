@@ -1,6 +1,13 @@
 # Profile tabs example
 
-This NitroUI 0.3 app uses the package in this checkout. It renders a profile header above a 24-row Posts tab and a short, two-row Likes tab.
+This NitroUI 0.3 app uses the package in this checkout. It renders a profile with six tabs that cover the package's behaviours:
+
+- Posts and Reels: long recycling `TabList` feeds. Reels mounts lazily.
+- Photos: a `TabScrollView` grid.
+- Likes and Tagged: short pages that still collapse the header.
+- About: the target of the "Jump to About" button (`setIndex` without animation).
+
+The header has a cover that stretches and drifts with `onHeaderOffsetChange`, an avatar that shrinks, and a horizontal chip strip that keeps its own swipe. Its buttons call `collapse()` and `expand()`, and toggle `collapseMode`, `pinTabBar` and `headerMinHeight` (the search bar). Pull down to refresh. Tap the active tab to scroll back to the top. The "Back to top" pill appears through `onScrollOffsetChange`.
 
 ```sh
 cd example
@@ -12,30 +19,40 @@ bun run android --device <adb-serial> --release
 
 Use Xcode 27 for iOS. Android uses JDK 17, SDK 36, NDK 29.0.14206865, CMake 3.22.1, and an `ANDROID_HOME` pointing to the SDK.
 
-## Benchmark the installed release app
+## Checks
 
-The workload scrolls until the profile header collapses, switches to Likes and back to Posts, and scrolls back to the expanded header. The checks also verify that the pinned bar stays in place across tab switches.
+The iOS UI tests cover:
+
+- collapsing and pinning
+- a short tab and a swipe keeping the header collapsed
+- tapping the active tab to scroll to the top
+- dragging the header
+- the imperative API
+- direction mode with a scrolling tab bar
+- pull-to-refresh
+
+Run them after building the release app:
 
 ```sh
-# iOS. Run from example/ after bun install.
 xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Release \
   -destination 'platform=iOS Simulator,id=<simulator-id>' \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+```
 
-# Android. Run from example/ after installing the release build.
+To also write a PNG per step, prefix the command with `TEST_RUNNER_SCREENSHOT_DIR=<dir>`.
+
+On Android, `benchmark/android_checks.py` drives the installed release app through the same behaviours over adb, plus pull-to-refresh from the header. It saves a screenshot per step:
+
+```sh
+python3 benchmark/android_checks.py --serial <adb-serial> --out /tmp/nitro-tabs-checks
+```
+
+## Frame timing on Android
+
+`benchmark/android.py` collapses the header, switches to Likes and back, expands the header again, and reports `dumpsys gfxinfo` frame timing after five cycles:
+
+```sh
 python3 benchmark/android.py --serial <adb-serial> > /tmp/nitro-tabs-android-framestats.txt
 ```
 
-The iOS UI test records XCTest hitch metrics and wall time over three measured iterations, each running three cycles. Android reports `dumpsys gfxinfo` frame timing after five cycles by default. Simulator and emulator results describe the local development setup. Use hardware with a release build to compare device performance.
-
-## Release example measurements
-
-Measured on an Apple M1 Pro with NitroUI 0.3.0 and package 0.1.0.
-
-| Target | Workload | Observed |
-| --- | --- | --- |
-| iPhone 18 Pro simulator, iOS 27.0 | Three XCTest iterations of three scroll-and-switch cycles | 14.38 s mean per iteration (11.85, 19.29, 11.99 s) |
-| Pixel 8 emulator, Android API 37, Apple M1 Pro host GPU | Five cycles after resetting `gfxinfo` | 490 frames, 35 janky (7.14%), 17 ms p50, 32 ms p95 |
-| Pixel 8 emulator, Android API 37, software renderer | Five cycles after resetting `gfxinfo` | 290 frames, 188 janky (64.83%), 38 ms p50, 117 ms p95 |
-
-Both targets passed the profile-collapse, pinned-bar, tab-switch, and header-reopen checks. The iOS sample includes XCTest gesture and idle waits. Instruments reports that its Animation Hitches instrument is unavailable on this simulator. The software-rendered Android run used SwiftShader. The second run used the host GPU with the same release APK and workload.
+Emulator results describe the local development setup. To compare performance, use hardware with a release build.

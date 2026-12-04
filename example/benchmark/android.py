@@ -58,7 +58,7 @@ def main():
     likes = location('Likes')
     assert posts and likes and expanded[1] - posts[1] > height * 0.1, 'The bar did not pin.'
     tap(likes)
-    assert location('Likes 1'), 'Tapping Likes did not show its scene.'
+    assert location('Item 1'), 'Tapping Likes did not show its scene.'
     assert abs(location('Likes')[1] - likes[1]) <= 3, 'Switching to Likes moved the pinned bar.'
     tap(posts)
     assert abs(location('Posts')[1] - posts[1]) <= 3, 'Switching to Posts moved the pinned bar.'
