@@ -35,6 +35,7 @@ Measured on an Apple M1 Pro with NitroUI 0.3.0 and package 0.1.0.
 | Target | Workload | Observed |
 | --- | --- | --- |
 | iPhone 18 Pro simulator, iOS 27.0 | Three XCTest iterations of three scroll-and-switch cycles | 14.38 s mean per iteration (11.85, 19.29, 11.99 s) |
+| Pixel 8 emulator, Android API 37, Apple M1 Pro host GPU | Five cycles after resetting `gfxinfo` | 490 frames, 35 janky (7.14%), 17 ms p50, 32 ms p95 |
 | Pixel 8 emulator, Android API 37, software renderer | Five cycles after resetting `gfxinfo` | 290 frames, 188 janky (64.83%), 38 ms p50, 117 ms p95 |
 
-Both targets passed the profile-collapse, pinned-bar, tab-switch, and header-reopen checks. The iOS sample includes XCTest gesture and idle waits. Instruments reports that its Animation Hitches instrument is unavailable on this simulator. The Android run used SwiftShader for graphics, so the frame times include software rendering overhead.
+Both targets passed the profile-collapse, pinned-bar, tab-switch, and header-reopen checks. The iOS sample includes XCTest gesture and idle waits. Instruments reports that its Animation Hitches instrument is unavailable on this simulator. The software-rendered Android run used SwiftShader. The second run used the host GPU with the same release APK and workload.
